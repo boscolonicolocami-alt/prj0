@@ -23,8 +23,11 @@ from RGB-D + its 3D model) with the **pose of a robot hand as an extra input**, 
 improve precision. Step 1, in progress: a synthetic dataset rendered with Blender.
 
 ## Environment
-- Runs on the workstation `chioggia` (Ubuntu 24.04, RTX 3090 24GB, shared with others:
-  check `nvidia-smi` before long GPU jobs). Disk is ~94% full: never download whole datasets.
+- Two machines (decided 2026-11-27): light work (hand model, grasp tests, small renders)
+  on Nicolò's own PC; heavy jobs (dataset generation, training) on the workstation
+  `chioggia` (Ubuntu 24.04, RTX 3090 24GB, shared with others: check `nvidia-smi` before
+  long GPU jobs). Disk there was ~94% full: never download whole datasets.
+  Code moves between them through GitHub; data (~300 MB, `~/data`) with rsync/scp.
 - `uv` project, Python 3.13 (required by `bpy` 5.2). Run things with `uv run python ...`;
   add dependencies with `uv add <pkg>`, never `pip install`.
 - `bpy` is Blender as a Python module: headless, Cycles + OPTIX on the GPU works.
@@ -38,6 +41,10 @@ improve precision. Step 1, in progress: a synthetic dataset rendered with Blende
   `~/data/objs/index.json` describes what was downloaded.
 - `~/data/hdris/` from HF `leodriesch/open-hdri-1k` (CC0, 1k `.exr`).
 - `~/data/renders/<run>/sample_XXXXXX/` outputs.
+- `~/data/hands/brainco-description/` BrainCo **Revo 3** right hand (URDF + visual STL),
+  a sparse checkout of github.com/BrainCoTech/brainco-description (the full repo is ~700 MB:
+  never clone it all). BrainCo has not published a license for it yet: do not redistribute
+  the meshes (they stay out of git anyway).
 
 ## render_object.py design (agreed)
 ```
@@ -55,7 +62,7 @@ for i in range(num_images):
 Per sample: `rgb.png`, `depth.png` (uint16, **millimetres**, BOP convention), `mask.png`
 (255 = object), `meta.json` with obj_path, hdri_path, hdri_rotation, hdri_strength,
 scale (keep 1.0), `T_cam_obj` (4x4), `K` (3x3), width, height, depth_unit, seed.
-Later: `T_cam_hand`.
+Later: `T_cam_hand` (BrainCo Revo 3 right hand, see `hand.py`).
 
 **Conventions (most likely source of bugs):** poses are stored in the **OpenCV camera
 convention** (x right, y down, z forward), which FoundationPose uses. Blender cameras look
@@ -83,6 +90,17 @@ by projecting the object into the image or showing it in viser.
   Cycles depth pass is planar z (not distance along the ray). Binds to 127.0.0.1.
 - The GPU is shared and is sometimes completely full: `--device cpu` works (~2 s/image
   at 480x480, 64 samples, 24 cores).
+- `hand.py` (2026-11-27): reads the Revo 3 URDF with the standard-library XML parser,
+  forward kinematics in numpy (`T_hand_child = T_hand_parent @ origin @ rot(axis, q)`),
+  builds/poses the STL parts in Blender. 21 revolute joints, no mimic, all `rpy` are 0.
+  Hand frame: z wrist→fingertips, y towards the index, x out of the palm (fingers close
+  towards +x). ~21 cm to the middle fingertip; `*_tip_Link` frames mark the fingertips.
+  The palm LED (.dae) is skipped: Blender 5 has no Collada importer. Checked by rendering
+  open/half/closed poses against BrainCo's reference picture.
+- Hand roadmap (agreed with the brother): grasp = a rough estimate by optimizing a score
+  (fingertip distance + penetration + natural-pose prior, joint limits as bounds), no
+  forces/stability. Then a hand-aperture filter in download_data, then the hand in the
+  renderer (`T_cam_hand`, `hand_mask.png`).
 
 ## Known facts about the data (checked 2026-11-14)
 - The `.usda` files import fine with `bpy.ops.wm.usd_import`.
