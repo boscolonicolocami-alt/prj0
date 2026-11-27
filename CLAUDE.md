@@ -76,14 +76,23 @@ by projecting the object into the image or showing it in viser.
   `overlay.png`. Run it after any change to the renderer. Verified 2026-11-14: 100%/100%
   on 4 samples; principal point (W-1)/2 fits better than W/2; un-flipping the
   Blender→OpenCV conversion makes it FAIL (so it does catch that bug).
+- `tools/view_samples.py <run_dir>` is the viser check: mesh + camera frustums +
+  back-projected depth points, all in the object frame, and prints the point-to-mesh
+  distance per sample. Verified 2026-11-14: median 0.15 mm, p99 0.45 mm (mm rounding of
+  depth); with the Blender→OpenCV flip undone it reports ~590 mm. This also shows the
+  Cycles depth pass is planar z (not distance along the ray). Binds to 127.0.0.1.
 - The GPU is shared and is sometimes completely full: `--device cpu` works (~2 s/image
   at 480x480, 64 samples, 24 cores).
 
 ## Known facts about the data (checked 2026-11-14)
 - The `.usda` files import fine with `bpy.ops.wm.usd_import`.
 - Objects are at **real-world size**, from a 5 mm screw to a 54 m aircraft and 10 m
-  buildings. For a robot hand we need graspable objects: filtering by `family` and by
-  size (e.g. 3-30 cm) is an open decision for Nicolò and the brother.
+  buildings. `tools/download_data.py` now keeps only graspable objects: a whitelist of
+  families (`GRASPABLE_FAMILIES`, only to avoid useless downloads), then longest side
+  3-30 cm measured with bpy after download (rejected files are deleted). Default chosen
+  by Claude on 2026-11-14; still to be confirmed with the brother. Many sizes are round
+  (10.0, 20.0, 30.0 cm): the shapes were authored with round dimensions.
+- The shard index has no size column; `family` has ~29 values.
 - An object can be made of many mesh parts (one building had 2177): join them, or treat
   them as one object, for the mask and the pose.
 - Materials are flat colours, no image textures: a domain gap with real photos.
